@@ -12,6 +12,7 @@ A portable collection of my OpenCode skills. Each skill is a folder with a `SKIL
 │   └── tg
 └── skills/
     ├── commit/
+    ├── issue-orchestrator/
     ├── phase-orchestrator/
     ├── plan-creator/
     ├── tg-telegram/
@@ -23,6 +24,7 @@ A portable collection of my OpenCode skills. Each skill is a folder with a `SKIL
 | Skill | Invocation | What it does |
 |---|---|---|
 | [`commit`](skills/commit/SKILL.md) | model-invoked | Creates focused git commits from the current work, using the conversation as context. |
+| [`issue-orchestrator`](skills/issue-orchestrator/SKILL.md) | user-invoked | Solves a GitHub issue end to end: verifies the checkout and latest commit, then delegates each phase of the issue's plan to a subagent and commits verified work locally. |
 | [`phase-orchestrator`](skills/phase-orchestrator/SKILL.md) | user-invoked | Builds a ready-to-paste prompt for an orchestrator that runs a phased plan. |
 | [`plan-creator`](skills/plan-creator/SKILL.md) | user-invoked | Creates a detailed `PLAN.md` and a phased `TASKS.md`, with test-writing tasks and a test-and-verify checkpoint in every phase. |
 | [`tg-telegram`](skills/tg-telegram/SKILL.md) | model-invoked | Sends and receives Telegram messages through the `tg` CLI. |
@@ -91,6 +93,7 @@ Make sure `~/.local/bin` is in `PATH`. Then run `tg init` once; it stores the bo
 ## Requirements
 
 - `commit` — `git` in `PATH`.
+- `issue-orchestrator` — `git`, plus an authenticated `gh` (preferred) or `curl` and `jq` with a token for private repositories. It can use `tg-telegram` for progress notifications.
 - `tg-telegram` — `tg` in `PATH` (installed by `install.sh`), plus `curl` and `jq`. Run `tg init` once to create `~/.tg.conf`.
 - `phase-orchestrator` — no extra tooling; its generated prompt can use `tg-telegram` for notifications.
 - `plan-creator` — no extra tooling.
@@ -98,7 +101,7 @@ Make sure `~/.local/bin` is in `PATH`. Then run `tg init` once; it stores the bo
 
 ## Invocation
 
-`commit` and `tg-telegram` are model-invoked, so the agent can reach for them when the task matches. `phase-orchestrator`, `plan-creator`, and `grill-me-gui` are user-invoked: invoke them explicitly by name.
+`commit` and `tg-telegram` are model-invoked, so the agent can reach for them when the task matches. `issue-orchestrator`, `phase-orchestrator`, `plan-creator`, and `grill-me-gui` are user-invoked: invoke them explicitly by name.
 
 ## Updating
 
@@ -111,4 +114,5 @@ git pull
 ## Notes
 
 - Skills and the `tg` script are plain text. No bot token, chat ID, or `~/.tg.conf` content is stored in this repo: `tg init` writes those only to `~/.tg.conf` on the local machine.
+- `issue-orchestrator` commits locally but never pushes. Pushing, opening a pull request, and closing the issue are left to the user unless an explicit contract says otherwise.
 - The installer copies files. It does not create symlinks, so moving or deleting the clone later does not break the installed skills or the `tg` command.
