@@ -177,7 +177,9 @@ git cat-file -e "HEAD:<path>"
 
 Prefer a `TASKS.md` that contains phase headings; use its sibling `PLAN.md` as context.
 Use only files present in the checkout. Do not fetch plan files from arbitrary URLs,
-gists, or other branches. If the link points at a different branch, say so and ask.
+gists, or other branches. If the link points at a different branch, say so and ask. If a
+linked plan file does not exist yet because the issue asks you to create it, use the
+issue's inline plan as the source.
 
 ### 5.2 Inline phases
 
@@ -202,8 +204,12 @@ Use the matching line numbers as boundaries and extract each section with
 Also accept a "Plan" or "Phases" section whose top-level subsections are numbered and
 explicitly described as phases. Do not guess that arbitrary numbered sections are phases.
 
-Extract each phase from its heading to the next phase heading, or to the end of the plan
-section. Keep the original heading text.
+Extract each phase from its heading to the next phase heading, or to the next heading at
+a higher level (for example `##` when phases are `###`), or to the end of the plan
+section. Include a same-level non-phase subsection only when it explicitly belongs to
+that phase, such as a final "Cross-cutting" or "Finish alongside this phase" section.
+Keep the original heading text. This stops a final phase from absorbing the issue's
+acceptance criteria or other trailing sections.
 
 ### 5.3 Decide the mode
 
@@ -224,6 +230,11 @@ Extract the issue's acceptance criteria, if any: look for sections or checklists
 Every phase prompt gets the criteria that apply to it, and the final report maps each
 criterion to evidence.
 
+Also read any "Open questions" and "Decisions" sections. A decision answers the
+corresponding question; do not re-ask it. Carry unresolved questions into the contract.
+If the issue asks to mirror or record the plan in tracked files, make that an explicit
+task in the first phase or a pre-phase task so it is not lost.
+
 ## 6. Establish the contract
 
 Use the `question` tool when available. Ask one compact batch, only for choices that are
@@ -237,9 +248,10 @@ Ask for:
 2. **Branch** — create `issue-<number>-<slug>` from the latest default branch when
    currently on the default branch (default), or use the current branch. Build the slug
    from the issue title: lowercase, non-alphanumerics to hyphens, trim, max 40 chars.
-3. **Verification** — exact command or commands and success condition. Detect the
+3. **Verification** — exact command or commands and success condition. If the issue or
+   plan states its own verification commands, use those. Otherwise detect the
    repository's documented command from `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`,
-   `README.md`, `Makefile`, `justfile`, package manifests, or CI. Default to that command.
+   `README.md`, `Makefile`, `justfile`, package manifests, or CI, and default to that.
 4. **Commits** — one commit per phase (default) or multiple focused commits per phase.
    State the message convention and issue reference.
 5. **Notifications** — Telegram through `tg-telegram` when configured (default), another
@@ -249,6 +261,10 @@ Ask for:
    A comment must not claim the work is pushed or merged, because it is not. Never close
    before every phase passes verification.
 8. **Language** — default the language of the user's request or the repository's docs.
+9. **Open questions** — ask each unresolved question from the issue's Open questions
+   section in this same batch, with a recommended default. Record the answers in the
+   contract and pass them to the relevant phase prompts. Decisions already recorded in
+   the issue are binding unless the user explicitly overrides one.
 
 Present the resolved contract as a short table:
 
@@ -257,6 +273,7 @@ Present the resolved contract as a short table:
 | Issue | `owner/repo#N` — title |
 | Repository | `/path/to/repo` (origin matches) |
 | Base | `origin/main` at `abc1234` |
+| Issue snapshot | commit/version named in the issue; matches base or assumptions rechecked |
 | Branch | `issue-N-slug` (new) or current |
 | Phases | 6, from `plans/foo/TASKS.md` |
 | Verification | `uv run pytest` (plus phase checks) |
@@ -275,18 +292,25 @@ After confirmation:
 1. If the contract creates a branch, verify the name is free or points at the base, then
    `git switch -c <branch>`. If it already exists and contains other work, stop and ask.
 2. Re-check `git status --porcelain`; it must be empty.
-3. Confirm `HEAD` still contains the base and `origin/<default>`.
-4. If notifications are enabled, load `tg-telegram`, run `tg status`, and ask the user to
+3. Compare any commit, version, or date named in the issue with the synced `HEAD`. If the
+   issue's snapshot is older, verify that its assumptions still hold; ask before
+   proceeding when they may not.
+4. Confirm `HEAD` still contains the base and `origin/<default>`.
+5. If notifications are enabled, load `tg-telegram`, run `tg status`, and ask the user to
    configure it if needed. A notification failure is not a reason to skip work unless the
    contract says it is.
-5. Run the verification command once as a baseline when it is fast and safe. Record
+6. Run the verification command once as a baseline when it is fast and safe. Record
    pre-existing failures. A baseline failure does not block the issue if the issue is
    specifically about it; otherwise ask whether to continue.
-6. Send the start notification: issue, branch, base commit, phase count.
-7. Start phase 1 only after the notification, or after preflight when notifications are
+7. Send the start notification: issue, branch, base commit, phase count.
+8. Start phase 1 only after the notification, or after preflight when notifications are
    disabled.
 
 ## 8. Run a phase
+
+If a phase task asks for a push, pull request, issue close, or other remote action, do
+the local part and report the deviation. Stop only when the phase cannot be completed
+without the remote action.
 
 For each phase in scope:
 
@@ -321,12 +345,16 @@ title, in the commit subject.
 ### Verification
 
 - Use the repository's own commands. Do not substitute a weaker check.
+- If the issue or plan specifies verification commands, use them instead of the detected
+  default.
 - Run phase-specific checks first, then the configured repository command.
 - Treat a non-zero exit, a new skip, a quarantined test, or a failing check as failure,
   unless the repository explicitly allows that skip and the reason is recorded.
 - Never delete, skip, or weaken tests to get green. If the issue requires changing a
-  test, the subagent must state why and the orchestrator must confirm the new assertion
-  still covers the behavior.
+  test, the subagent must state why, the orchestrator must confirm the new assertion
+  still covers the behavior, and the edit must appear in the phase report.
+- For a behavior-preserving phase, existing tests must pass unchanged; treat any test
+  edit as a red flag and require justification.
 - If no verification exists, ask the user for an explicit acceptance check. Do not mark a
   phase done on the subagent's word alone.
 
@@ -380,6 +408,8 @@ Constraints:
 - When a tracked plan exists, update its checkboxes only for tasks you completed.
 - Do not run git commit, git push, or any history-rewriting command.
 - Do not create or switch branches, and do not touch the issue.
+- Do not push, open pull requests, close issues, or perform other remote actions. If a
+  task asks for one, do the local equivalent and report the deviation.
 - Do not send notifications or spawn other agents.
 - Do not modify unrelated files, dependencies, or lockfiles unless the phase requires it.
 - If blocked, stop and return BLOCKED with a concrete reason.
